@@ -1,0 +1,18 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "egs-free-games-rss",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-09-07",
+    "triggers": {
+        "crons": ["*/5 * * * *"]
+    },
+    "kv_namespaces": [
+        {
+            "binding": "KV",
+        }
+    ],
+    "vars": {
+        "FEED_LOCALE": "en-US",
+        "FEED_COUNTRY": "US"
+    }
+}

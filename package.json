@@ -1,0 +1,24 @@
+{
+  "name": "EGS-free-games-rss",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typegen": "wrangler types src/worker-configuration.d.ts",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@types/html-escaper": "^3.0.4",
+    "feed": "^6.0.0",
+    "hono": "^4.6.0",
+    "html-escaper": "^3.0.3"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.129.1"
+  },
+  "module": "src/index.ts"
+}
