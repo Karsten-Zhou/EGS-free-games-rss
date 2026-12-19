@@ -142,5 +142,7 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
 
-# Wrangler
-.wrangler/
+# Cloudflare Workers
+.dev.vars*
+!.dev.vars.example
+.cloudflare/

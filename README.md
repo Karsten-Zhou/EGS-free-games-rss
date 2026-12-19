@@ -54,8 +54,8 @@ Then subscribe to `https://<your-worker>.workers.dev/rss.xml` in any RSS reader.
 ## Local dev
 
 ```bash
-npm run dev          # needs the preview KV id in wrangler.toml
-# trigger the cron manually in the Wrangler dev session, or visit:
+npm run dev
+# trigger the cron manually in the cf dev session, or visit:
 curl http://localhost:8787/refresh
 curl http://localhost:8787/rss.xml
 ```
