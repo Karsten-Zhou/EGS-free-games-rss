@@ -108,15 +108,15 @@ function formatGame(game: FreeGame): string {
   if (game.originalPrice) lines.push(`  Original price: ${game.originalPrice}`);
   lines.push(`  Store: ${game.storeUrl}`);
 
-  const description = game.description.replace(/\\s+/g, " ").trim();
+  const description = game.description.replace(/\s+/g, " ").trim();
   if (description) lines.push(`  Description: ${description}`);
 
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 app.get("/", (c) =>
   c.text(
-    "Epic Free Games RSS\\n\\nRSS feed: /rss.xml\\nJSON feed: /feed.json\\nText feed: /feed.txt\\nForce refresh: /refresh\\n",
+    "Epic Free Games RSS\n\nRSS feed: /rss.xml\nJSON feed: /feed.json\nText feed: /feed.txt\nForce refresh: /refresh\n",
   ),
 );
 
@@ -242,7 +242,7 @@ app.get("/feed.txt", async (c) => {
     lines.push("No historical items yet.");
   }
 
-  return c.text(lines.join("\\n") + "\\n", 200, {
+  return c.text(lines.join("\n") + "\n", 200, {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
@@ -250,7 +250,7 @@ app.get("/feed.txt", async (c) => {
 
 app.get("/refresh", async (c) => {
   const result = await runCheck(c.env, Date.now());
-  return c.text(result + "\\n");
+  return c.text(result + "\n");
 });
 
 export default {
