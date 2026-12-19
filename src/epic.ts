@@ -11,6 +11,7 @@ const API_BASE =
 
 export interface FetchResult {
   games: FreeGame[];
+  upcomingGames: FreeGame[];
   /** Future event timestamps (upcoming free promos start/end). */
   upcomingEvents: number[];
 }
@@ -97,6 +98,7 @@ export async function fetchFreeGames(
 
   const now = Date.now();
   const games: FreeGame[] = [];
+  const upcomingGames: FreeGame[] = [];
   const upcomingEvents: number[] = [];
 
   for (const el of elements) {
@@ -108,6 +110,8 @@ export async function fetchFreeGames(
         if (!isFree(offer)) continue;
         const start = Date.parse(offer.startDate);
         const end = Date.parse(offer.endDate);
+        if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+
         if (start <= now && now < end) {
           games.push(toFreeGame(el, offer));
         }
@@ -117,11 +121,25 @@ export async function fetchFreeGames(
     for (const group of promos.upcomingPromotionalOffers ?? []) {
       for (const offer of group.promotionalOffers ?? []) {
         if (!isFree(offer)) continue;
-        upcomingEvents.push(Date.parse(offer.startDate), Date.parse(offer.endDate));
+
+        const start = Date.parse(offer.startDate);
+        const end = Date.parse(offer.endDate);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) {
+          continue;
+        }
+
+        upcomingEvents.push(start, end);
+        if (start > now) {
+          upcomingGames.push(toFreeGame(el, offer));
+        }
       }
     }
   }
 
   games.sort((a, b) => Date.parse(b.startDate) - Date.parse(a.startDate));
-  return { games, upcomingEvents };
+  upcomingGames.sort(
+    (a, b) => Date.parse(a.startDate) - Date.parse(b.startDate),
+  );
+
+  return { games, upcomingGames, upcomingEvents };
 }
