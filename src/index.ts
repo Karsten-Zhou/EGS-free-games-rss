@@ -1,4 +1,3 @@
-
 import { Hono } from "hono";
 import { fetchFreeGames } from "./epic";
 import { buildFeed } from "./feed";
@@ -38,6 +37,8 @@ async function runCheck(env: Env, now: number): Promise<string> {
   const nextEvent = state?.nextEvents.length ? Math.min(...state.nextEvents) : null;
   const shouldFetch =
     !state ||
+    state.currentFreeGames === undefined ||
+    state.upcomingFreeGames === undefined ||
     now - state.lastFetch > SAFETY_INTERVAL_MS ||
     (nextEvent !== null && now >= nextEvent - EVENT_WINDOW_MS);
 
@@ -46,7 +47,7 @@ async function runCheck(env: Env, now: number): Promise<string> {
   }
 
   try {
-    const { games, upcomingEvents } = await fetchFreeGames(
+    const { games, upcomingGames, upcomingEvents } = await fetchFreeGames(
       env.FEED_LOCALE ?? "en-US",
       env.FEED_COUNTRY ?? "US",
     );
@@ -78,12 +79,14 @@ async function runCheck(env: Env, now: number): Promise<string> {
       lastFetch: now,
       nextEvents: upcomingEvents,
       lastFreeKeys: [...currentKeys],
+      currentFreeGames: games,
+      upcomingFreeGames: upcomingGames,
     });
 
     // Reached the API fine — clear any outage notice.
     await clearOutage(env.KV);
 
-    return `fetched: ${games.length} free now, ${upcomingEvents.length} upcoming events, ${fresh.length} new`;
+    return `fetched: ${games.length} free now, ${upcomingGames.length} upcoming offers, ${fresh.length} new`;
   } catch (err) {
     // Epic unreachable — record the outage (refreshed, not stacked).
     await setOutage(env.KV, now);
@@ -93,7 +96,7 @@ async function runCheck(env: Env, now: number): Promise<string> {
 
 app.get("/", (c) =>
   c.text(
-    "Epic Free Games RSS\n\nFeed: /rss.xml\nForce refresh: /refresh\n",
+    "Epic Free Games RSS\n\nRSS feed: /rss.xml\nJSON feed: /feed.json\nForce refresh: /refresh\n",
   ),
 );
 
@@ -107,6 +110,50 @@ app.get("/rss.xml", async (c) => {
     "Content-Type": "application/rss+xml; charset=utf-8",
     "Cache-Control": "public, max-age=300",
   });
+});
+
+/** Structured feed for clients that cannot consume RSS/XML. */
+app.get("/feed.json", async (c) => {
+  const [items, outage, state] = await Promise.all([
+    getItems(c.env.KV),
+    getOutage(c.env.KV),
+    getState(c.env.KV),
+  ]);
+
+  const snapshotReady =
+    state?.currentFreeGames !== undefined &&
+    state?.upcomingFreeGames !== undefined;
+
+  return c.json(
+    {
+      generatedAt: new Date().toISOString(),
+      lastSuccessfulCheck: state
+        ? new Date(state.lastFetch).toISOString()
+        : null,
+      status:
+        outage !== null
+          ? "epic-unavailable"
+          : snapshotReady
+            ? "ok"
+            : "snapshot-pending",
+      outageSince:
+        outage === null ? null : new Date(outage).toISOString(),
+      region: {
+        locale: c.env.FEED_LOCALE ?? "en-US",
+        country: c.env.FEED_COUNTRY ?? "US",
+      },
+      currentFreeGames: state?.currentFreeGames ?? [],
+      upcomingFreeGames: state?.upcomingFreeGames ?? [],
+      recentFeedItems: items.slice(0, 50).map((item) => ({
+        ...item,
+        publishedAt: new Date(item.publishedAt).toISOString(),
+      })),
+    },
+    200,
+    {
+      "Cache-Control": "public, max-age=300",
+    },
+  );
 });
 
 app.get("/refresh", async (c) => {
