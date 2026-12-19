@@ -94,9 +94,29 @@ async function runCheck(env: Env, now: number): Promise<string> {
   }
 }
 
+function formatTimestamp(value: string): string {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : value;
+}
+
+function formatGame(game: FreeGame): string {
+  const lines = [
+    `- ${game.title}`,
+    `  Claim window: ${formatTimestamp(game.startDate)} to ${formatTimestamp(game.endDate)}`,
+  ];
+
+  if (game.originalPrice) lines.push(`  Original price: ${game.originalPrice}`);
+  lines.push(`  Store: ${game.storeUrl}`);
+
+  const description = game.description.replace(/\\s+/g, " ").trim();
+  if (description) lines.push(`  Description: ${description}`);
+
+  return lines.join("\\n");
+}
+
 app.get("/", (c) =>
   c.text(
-    "Epic Free Games RSS\n\nRSS feed: /rss.xml\nJSON feed: /feed.json\nForce refresh: /refresh\n",
+    "Epic Free Games RSS\\n\\nRSS feed: /rss.xml\\nJSON feed: /feed.json\\nText feed: /feed.txt\\nForce refresh: /refresh\\n",
   ),
 );
 
@@ -156,9 +176,81 @@ app.get("/feed.json", async (c) => {
   );
 });
 
+/** Plain-text view of the same cached snapshot; no RSS/XML or JSON parsing needed. */
+app.get("/feed.txt", async (c) => {
+  const [items, outage, state] = await Promise.all([
+    getItems(c.env.KV),
+    getOutage(c.env.KV),
+    getState(c.env.KV),
+  ]);
+
+  const snapshotReady =
+    state?.currentFreeGames !== undefined &&
+    state?.upcomingFreeGames !== undefined;
+  const status =
+    outage !== null
+      ? "epic-unavailable"
+      : snapshotReady
+        ? "ok"
+        : "snapshot-pending";
+
+  const lines = [
+    "Epic Games Store — Free Games",
+    `Generated: ${new Date().toISOString()}`,
+    `Status: ${status}`,
+    `Region: ${c.env.FEED_LOCALE ?? "en-US"} (${c.env.FEED_COUNTRY ?? "US"})`,
+    `Last successful check: ${state ? new Date(state.lastFetch).toISOString() : "unknown"}`,
+  ];
+
+  if (outage !== null) {
+    lines.push(`Epic API outage since: ${new Date(outage).toISOString()}`);
+  }
+
+  lines.push(
+    "",
+    `CURRENTLY FREE (${state?.currentFreeGames?.length ?? 0})`,
+    snapshotReady ? "" : "Snapshot has not been populated yet.",
+  );
+
+  const currentGames = state?.currentFreeGames ?? [];
+  if (currentGames.length > 0) {
+    lines.push(...currentGames.map(formatGame));
+  } else if (snapshotReady) {
+    lines.push("No currently free games in the latest successful check.");
+  }
+
+  const upcomingGames = state?.upcomingFreeGames ?? [];
+  lines.push("", `CONFIRMED UPCOMING FREE GAMES (${upcomingGames.length})`, "");
+  if (upcomingGames.length > 0) {
+    lines.push(...upcomingGames.map(formatGame));
+  } else {
+    lines.push("No confirmed upcoming free games in the latest successful check.");
+  }
+
+  const recentItems = items.slice(0, 20);
+  lines.push("", `RECENTLY PUBLISHED (${recentItems.length}, latest first)`, "");
+  if (recentItems.length > 0) {
+    for (const item of recentItems) {
+      lines.push(
+        `- ${item.title}`,
+        `  Published: ${new Date(item.publishedAt).toISOString()}`,
+        `  Store: ${item.storeUrl}`,
+        "",
+      );
+    }
+  } else {
+    lines.push("No historical items yet.");
+  }
+
+  return c.text(lines.join("\\n") + "\\n", 200, {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+});
+
 app.get("/refresh", async (c) => {
   const result = await runCheck(c.env, Date.now());
-  return c.text(result + "\n");
+  return c.text(result + "\\n");
 });
 
 export default {
